@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>桌面书架智能规划与规则校验系统</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --pass: #16a34a;
+      --pass-bg: #dcfce7;
+      --warn: #d97706;
+      --warn-bg: #fef3c7;
+      --fail: #dc2626;
+      --fail-bg: #fee2e2;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* 顶部栏 */
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: #f3f4f6; }
+    button.active { background: #eff6ff; border-color: var(--primary); color: var(--primary); }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger-ghost { color: var(--fail); border-color: #fecaca; }
+    button.danger-ghost:hover { background: var(--fail-bg); }
+
+    /* 主布局 */
+    .grid {
+      display: grid;
+      grid-template-columns: 300px 1fr 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card h2 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 参数控件 */
+    .control-group { margin-bottom: 12px; }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .control-label span.val { font-weight: 600; color: var(--primary); }
+    input[type="range"] { width: 100%; accent-color: var(--primary); }
+    select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+
+    /* 示意图区域 */
+    .preview-wrap {
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 360px;
+    }
+    svg#shelfSvg { width: 100%; max-width: 560px; height: 340px; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+
+    /* 指标卡片 */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .metric {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
+
+    /* 校验结果 */
+    .check-list { display: flex; flex-direction: column; gap: 8px; }
+    .check-item {
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .check-item.pass { border-left-color: var(--pass); background: #f0fdf4; }
+    .check-item.warn { border-left-color: var(--warn); background: #fffbeb; }
+    .check-item.fail { border-left-color: var(--fail); background: #fef2f2; }
+    .check-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge.pass { background: var(--pass-bg); color: var(--pass); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.fail { background: var(--fail-bg); color: var(--fail); }
+    .check-msg { margin-top: 4px; color: #374151; font-size: 12px; }
+    .check-sug { margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+    /* 留痕日志表格 */
+    .table-wrap { overflow-x: auto; max-height: 220px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { background: #f8fafc; position: sticky; top: 0; font-weight: 600; color: var(--muted); }
+    td.summary { white-space: normal; min-width: 220px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>桌面书架智能规划系统 <span style="font-size:12px;font-weight:500;color:#2563eb;background:#eff6ff;padding:2px 8px;border-radius:999px;">规则校验与留痕</span></h1>
+        <p>桌面级模块化书架参数化规划 · 实时 5 项合规检查 · 可追溯决策日志</p>
+      </div>
+      <div class="toolbar">
+        <button id="preset-dorm-study" onclick="selectPreset('dorm-study')">宿舍学习桌</button>
+        <button id="preset-monitor-riser" onclick="selectPreset('monitor-riser')">显示器增高架</button>
+        <button id="preset-book-collector" onclick="selectPreset('book-collector')">书籍收纳架</button>
+        <button class="primary" onclick="handleAutoFix()">一键采纳优化建议</button>
+        <button onclick="exportMarkdown()">导出文本报告</button>
+        <button onclick="exportJSON()">导出数据文件</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- 左侧参数输入 -->
+      <section class="card">
+        <h2>设计参数输入</h2>
+        <div class="control-group">
+          <div class="control-label"><span>桌面可用宽度</span><span class="val" id="val-deskWidth">120 厘米</span></div>
+          <input type="range" id="deskWidth" min="60" max="240" step="1" value="120" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>桌面可用深度</span><span class="val" id="val-deskDepth">35 厘米</span></div>
+          <input type="range" id="deskDepth" min="20" max="80" step="1" value="35" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>允许最大高度</span><span class="val" id="val-maxHeight">60 厘米</span></div>
+          <input type="range" id="maxHeight" min="25" max="120" step="1" value="60" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>书架层数</span><span class="val" id="val-tiers">2 层</span></div>
+          <input type="range" id="tiers" min="1" max="5" step="1" value="2" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>板材厚度</span></div>
+          <select id="panelThickness">
+            <option value="1.5">1.5 厘米</option>
+            <option value="2" selected>2.0 厘米</option>
+            <option value="2.5">2.5 厘米</option>
+          </select>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="hasMonitorSlot" checked />
+          <span>预留显示器位</span>
+        </label>
+        <div class="control-group" id="monitorWidthGroup">
+          <div class="control-label"><span>显示器宽度</span><span class="val" id="val-monitorWidth">60 厘米</span></div>
+          <input type="range" id="monitorWidth" min="40" max="80" step="1" value="60" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>预算上限</span><span class="val" id="val-budget">200 元</span></div>
+          <input type="range" id="budget" min="50" max="1000" step="10" value="200" />
+        </div>
+      </section>
+
+      <!-- 中间示意图 -->
+      <section class="card">
+        <h2>
+          <span>正立面结构示意图</span>
+          <span id="overallStatus" class="badge pass">全部通过</span>
+        </h2>
+        <div class="preview-wrap">
+          <svg id="shelfSvg" viewBox="0 0 560 340" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#3b82f6;"></i>书架结构 / 正常</span>
+          <span><i class="dot" style="background:#f59e0b;"></i>预警（倾倒/预算）</span>
+          <span><i class="dot" style="background:#ef4444;"></i>不合规（超宽/超深/放不下显示器）</span>
+          <span><i class="dot" style="background:#94a3b8;"></i>显示器占位参考</span>
+        </div>
+      </section>
+
+      <!-- 右侧指标与校验结果 -->
+      <section class="card">
+        <h2>推荐指标与规则校验</h2>
+        <div class="metrics" id="metricsBox"></div>
+        <div class="check-list" id="checkList"></div>
+      </section>
+    </div>
+
+    <!-- 底部留痕日志 -->
+    <section class="card">
+      <h2>
+        <span>决策与校验留痕日志（自动保存于浏览器，最多保留 50 条）</span>
+        <button class="danger-ghost" onclick="handleClearLogs()">清空日志</button>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>触发动作</th>
+              <th>通过 / 预警 / 不合规</th>
+              <th>摘要</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const LOG_KEY = "deskshelf_ai_logs_v1";
+
+    const PRESET_NAMES = {
+      "dorm-study": "宿舍学习桌",
+      "monitor-riser": "显示器增高架",
+      "book-collector": "书籍收纳架"
+    };
+
+    const PARAM_NAMES = {
+      deskWidth: "桌面可用宽度",
+      deskDepth: "桌面可用深度",
+      maxHeight: "允许最大高度",
+      tiers: "书架层数",
+      monitorWidth: "显示器宽度",
+      budget: "预算上限"
+    };
+
+    const PRESETS = {
+      "dorm-study": {
+        deskWidth: 120, deskDepth: 35, maxHeight: 60, tiers: 2,
+        panelThickness: 2, hasMonitorSlot: true, monitorWidth: 60, budget: 200, preset: "dorm-study"
+      },
+      "monitor-riser": {
+        deskWidth: 100, deskDepth: 28, maxHeight: 35, tiers: 1,
+        panelThickness: 2, hasMonitorSlot: true, monitorWidth: 55, budget: 120, preset: "monitor-riser"
+      },
+      "book-collector": {
+        deskWidth: 90, deskDepth: 26, maxHeight: 115, tiers: 5,
+        panelThickness: 2.5, hasMonitorSlot: false, monitorWidth: 60, budget: 260, preset: "book-collector"
+      }
+    };
+
+    let state = { ...PRESETS["dorm-study"] };
+    let lastOutput = null;
+
+    function evaluateDesign(input) {
+      const shelfWidth = Math.max(40, input.deskWidth - 10);
+      const shelfDepth = Math.max(18, input.deskDepth - 5);
+      const shelfHeight = Math.min(input.maxHeight, Math.max(24, input.tiers * 24 + input.panelThickness * (input.tiers + 1)));
+      const tierClearHeight = Number(((shelfHeight - input.panelThickness * (input.tiers + 1)) / input.tiers).toFixed(1));
+      const estimatedAreaM2 = Number((((shelfWidth * shelfDepth * (input.tiers + 1)) + (shelfHeight * shelfDepth * 2)) / 10000).toFixed(2));
+      const estimatedCost = Math.round(estimatedAreaM2 * 80);
+
+      const recommended = {
+        shelfWidth,
+        shelfDepth,
+        shelfHeight: Number(shelfHeight.toFixed(1)),
+        tierClearHeight,
+        estimatedAreaM2,
+        estimatedCost
+      };
+
+      const ratio = recommended.shelfHeight / shelfDepth;
+      const checks = [
+        {
+          id: "规则 1",
+          name: "宽度适配",
+          status: shelfWidth > input.deskWidth ? "fail" : "pass",
+          message: shelfWidth > input.deskWidth
+            ? `书架宽度 ${shelfWidth} 厘米超出桌面宽度 ${input.deskWidth} 厘米。`
+            : `书架宽度 ${shelfWidth} 厘米未超出桌面宽度 ${input.deskWidth} 厘米。`,
+          suggestion: shelfWidth > input.deskWidth ? "建议减小书架宽度或增大桌面可用宽度" : "无需调整"
+        },
+        {
+          id: "规则 2",
+          name: "深度适配",
+          status: shelfDepth > input.deskDepth ? "fail" : "pass",
+          message: shelfDepth > input.deskDepth
+            ? `书架深度 ${shelfDepth} 厘米超出桌面深度 ${input.deskDepth} 厘米，存在悬空风险。`
+            : `书架深度 ${shelfDepth} 厘米未超出桌面深度 ${input.deskDepth} 厘米。`,
+          suggestion: shelfDepth > input.deskDepth ? "建议减小书架深度或增大桌面可用深度" : "无需调整"
+        },
+        {
+          id: "规则 3",
+          name: "防倾倒高深比",
+          status: ratio > 4.5 ? "warn" : "pass",
+          message: ratio > 4.5
+            ? `当前高深比为 ${ratio.toFixed(2)}（大于 4.5），重心偏高有倾倒风险。`
+            : `当前高深比为 ${ratio.toFixed(2)}（不大于 4.5），稳定性良好。`,
+          suggestion: ratio > 4.5 ? "建议降低层数、减小高度或增加桌面深度" : "无需调整"
+        },
+        {
+          id: "规则 4",
+          name: "显示器位容纳",
+          status: (input.hasMonitorSlot && shelfWidth < input.monitorWidth + 6) ? "fail" : "pass",
+          message: !input.hasMonitorSlot
+            ? "未启用显示器预留位，跳过空间干涉检查。"
+            : (shelfWidth < input.monitorWidth + 6
+              ? `书架宽度 ${shelfWidth} 厘米小于显示器加两侧余量（${input.monitorWidth + 6} 厘米）。`
+              : `书架宽度 ${shelfWidth} 厘米满足显示器 ${input.monitorWidth} 厘米及两侧余量要求。`),
+          suggestion: (input.hasMonitorSlot && shelfWidth < input.monitorWidth + 6)
+            ? "建议增加桌面宽度、缩小显示器尺寸或关闭预留位"
+            : "无需调整"
+        },
+        {
+          id: "规则 5",
+          name: "预算控制",
+          status: estimatedCost > input.budget ? "warn" : "pass",
+          message: estimatedCost > input.budget
+            ? `预估价格 ${estimatedCost} 元超出预算 ${input.budget} 元。`
+            : `预估价格 ${estimatedCost} 元在预算 ${input.budget} 元以内。`,
+          suggestion: estimatedCost > input.budget ? "建议减少层数、缩小尺寸或适当上调预算" : "无需调整"
+        }
+      ];
+
+      return { recommended, checks };
+    }
+
+    function applyAutoFix(input) {
+      const next = { ...input };
+      if (next.hasMonitorSlot && (next.deskWidth - 10) < next.monitorWidth + 6) {
+        next.deskWidth = Math.min(240, next.monitorWidth + 16);
+      }
+      let out = evaluateDesign(next);
+      while (out.recommended.shelfHeight / out.recommended.shelfDepth > 4.5 && next.tiers > 1) {
+        next.tiers -= 1;
+        out = evaluateDesign(next);
+      }
+      if (out.recommended.shelfHeight / out.recommended.shelfDepth > 4.5) {
+        next.deskDepth = Math.min(80, Math.ceil(out.recommended.shelfHeight / 4.5) + 5);
+        out = evaluateDesign(next);
+      }
+      if (out.recommended.estimatedCost > next.budget) {
+        next.budget = Math.min(1000, Math.ceil(out.recommended.estimatedCost / 10) * 10);
+      }
+      return next;
+    }
+
+    function loadLogs() {
+      try {
+        return JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function addLog(action, output) {
+      const logs = loadLogs();
+      const passCount = output.checks.filter(c => c.status === "pass").length;
+      const warnCount = output.checks.filter(c => c.status === "warn").length;
+      const failCount = output.checks.filter(c => c.status === "fail").length;
+      const issues = output.checks.filter(c => c.status !== "pass").map(c => c.name);
+      const summary = issues.length ? `触发关注项：${issues.join("、")}` : "全部 5 项规则校验通过";
+      const timestamp = new Date().toLocaleString("zh-CN", { hour12: false });
+
+      logs.unshift({ timestamp, action, passCount, warnCount, failCount, summary });
+      localStorage.setItem(LOG_KEY, JSON.stringify(logs.slice(0, 50)));
+      renderLogs();
+    }
+
+    function handleClearLogs() {
+      localStorage.removeItem(LOG_KEY);
+      renderLogs();
+    }
+
+    function syncInputs() {
+      ["deskWidth", "deskDepth", "maxHeight", "tiers", "monitorWidth", "budget"].forEach(id => {
+        document.getElementById(id).value = state[id];
+      });
+      document.getElementById("panelThickness").value = String(state.panelThickness);
+      document.getElementById("hasMonitorSlot").checked = state.hasMonitorSlot;
+      document.getElementById("monitorWidthGroup").style.display = state.hasMonitorSlot ? "block" : "none";
+
+      document.getElementById("val-deskWidth").textContent = `${state.deskWidth} 厘米`;
+      document.getElementById("val-deskDepth").textContent = `${state.deskDepth} 厘米`;
+      document.getElementById("val-maxHeight").textContent = `${state.maxHeight} 厘米`;
+      document.getElementById("val-tiers").textContent = `${state.tiers} 层`;
+      document.getElementById("val-monitorWidth").textContent = `${state.monitorWidth} 厘米`;
+      document.getElementById("val-budget").textContent = `${state.budget} 元`;
+
+      ["dorm-study", "monitor-riser", "book-collector"].forEach(p => {
+        document.getElementById(`preset-${p}`).classList.toggle("active", state.preset === p);
+      });
+    }
+
+    function renderSvg(output) {
+      const svg = document.getElementById("shelfSvg");
+      const { shelfWidth, shelfHeight, tierClearHeight } = output.recommended;
+      const hasFail = output.checks.some(c => c.status === "fail");
+      const hasWarn = output.checks.some(c => c.status === "warn");
+      const strokeColor = hasFail ? "#dc2626" : (hasWarn ? "#d97706" : "#2563eb");
+      const fillTint = hasFail ? "#fee2e2" : (hasWarn ? "#fef3c7" : "#dbeafe");
+
+      const maxDrawW = 360;
+      const maxDrawH = 220;
+      const scale = Math.min(maxDrawW / Math.max(shelfWidth, state.deskWidth), maxDrawH / Math.max(shelfHeight, 40));
+      const w = shelfWidth * scale;
+      const h = shelfHeight * scale;
+      const deskW = state.deskWidth * scale;
+      const cx = 280;
+      const baseY = 278;
+      const leftX = cx - w / 2;
+      const topY = baseY - h;
+      const tPx = Math.max(4, state.panelThickness * scale);
+
+      let shelvesSvg = "";
+      for (let i = 0; i <= state.tiers; i++) {
+        const sy = topY + (i * (h - tPx)) / state.tiers;
+        shelvesSvg += `<rect x="${leftX}" y="${sy}" width="${w}" height="${tPx}" fill="${strokeColor}" rx="2" />`;
+      }
+
+      let monitorSvg = "";
+      if (state.hasMonitorSlot) {
+        const mw = Math.min(w - 8, state.monitorWidth * scale);
+        const mh = Math.min(tierClearHeight * scale * 0.85, 68);
+        const mx = cx - mw / 2;
+        const my = baseY - tPx - mh - 4;
+        monitorSvg = `
+          <rect x="${mx}" y="${my}" width="${mw}" height="${mh}" fill="#cbd5e1" fill-opacity="0.55" stroke="#64748b" stroke-dasharray="4 3" rx="3" />
+          <text x="${cx}" y="${my + mh / 2 + 4}" text-anchor="middle" font-size="11" fill="#334155">显示器预留 (${state.monitorWidth}厘米)</text>
+        `;
+      }
+
+      svg.innerHTML = `
+        <line x1="${cx - deskW / 2}" y1="${baseY + 2}" x2="${cx + deskW / 2}" y2="${baseY + 2}" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
+        <text x="${cx}" y="${baseY + 22}" text-anchor="middle" font-size="12" fill="#475569">桌面可用宽度：${state.deskWidth} 厘米</text>
+        <rect x="${leftX}" y="${topY}" width="${w}" height="${h}" fill="${fillTint}" fill-opacity="0.4" stroke="${strokeColor}" stroke-width="1.5" rx="3" />
+        <rect x="${leftX}" y="${topY}" width="${tPx}" height="${h}" fill="${strokeColor}" rx="2" />
+        <rect x="${leftX + w - tPx}" y="${topY}" width="${tPx}" height="${h}" fill="${strokeColor}" rx="2" />
+        ${shelvesSvg}
+        ${monitorSvg}
+        <line x1="${leftX}" y1="${topY - 14}" x2="${leftX + w}" y2="${topY - 14}" stroke="#475569" stroke-width="1.2" />
+        <text x="${cx}" y="${topY - 20}" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">书架宽 ${shelfWidth} 厘米</text>
+        <line x1="${leftX - 16}" y1="${topY}" x2="${leftX - 16}" y2="${baseY}" stroke="#475569" stroke-width="1.2" />
+        <text x="${leftX - 24}" y="${topY + h / 2}" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b">高 ${shelfHeight} 厘米</text>
+        <text x="${leftX + w + 12}" y="${topY + (h / state.tiers) / 2 + 4}" font-size="11" fill="#475569">净高 ${tierClearHeight} 厘米</text>
+      `;
+
+      const overall = document.getElementById("overallStatus");
+      if (hasFail) {
+        overall.className = "badge fail"; overall.textContent = "存在不合规项";
+      } else if (hasWarn) {
+        overall.className = "badge warn"; overall.textContent = "存在预警项";
+      } else {
+        overall.className = "badge pass"; overall.textContent = "全部通过";
+      }
+    }
+
+    function renderMetricsAndChecks(output) {
+      const { recommended, checks } = output;
+      document.getElementById("metricsBox").innerHTML = `
+        <div class="metric"><div class="k">建议宽度 / 深度</div><div class="v">${recommended.shelfWidth} × ${recommended.shelfDepth} 厘米</div></div>
+        <div class="metric"><div class="k">总高度 / 单层净高</div><div class="v">${recommended.shelfHeight} / ${recommended.tierClearHeight} 厘米</div></div>
+        <div class="metric"><div class="k">预估板材面积</div><div class="v">${recommended.estimatedAreaM2} 平方米</div></div>
+        <div class="metric"><div class="k">预估造价</div><div class="v">${recommended.estimatedCost} 元</div></div>
+      `;
+
+      const labelMap = { pass: "通过", warn: "预警", fail: "不合规" };
+      document.getElementById("checkList").innerHTML = checks.map(c => `
+        <div class="check-item ${c.status}">
+          <div class="check-head">
+            <span>${c.id} · ${c.name}</span>
+            <span class="badge ${c.status}">${labelMap[c.status]}</span>
+          </div>
+          <div class="check-msg">${c.message}</div>
+          <div class="check-sug">建议：${c.suggestion}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderLogs() {
+      const logs = loadLogs();
+      const tbody = document.getElementById("logBody");
+      if (!logs.length) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:#6b7280;text-align:center;padding:16px;">暂无操作记录，调整参数或切换预设即可自动生成留痕。</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = logs.map(l => `
+        <tr>
+          <td>${l.timestamp}</td>
+          <td>${l.action}</td>
+          <td><span style="color:#16a34a">${l.passCount}</span> / <span style="color:#d97706">${l.warnCount}</span> / <span style="color:#dc2626">${l.failCount}</span></td>
+          <td class="summary">${l.summary}</td>
+        </tr>
+      `).join("");
+    }
+
+    function updateAll(actionLabel = null) {
+      syncInputs();
+      lastOutput = evaluateDesign(state);
+      renderSvg(lastOutput);
+      renderMetricsAndChecks(lastOutput);
+      if (actionLabel) addLog(actionLabel, lastOutput);
+    }
+
+    function selectPreset(presetName) {
+      state = { ...PRESETS[presetName] };
+      updateAll(`切换预设（${PRESET_NAMES[presetName]}）`);
+    }
+
+    function handleAutoFix() {
+      state = applyAutoFix(state);
+      updateAll("采纳优化建议");
+    }
+
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function exportJSON() {
+      const payload = { 输入参数: state, 校验结果: lastOutput, 留痕日志: loadLogs() };
+      downloadFile("桌面书架设计方案数据.json", JSON.stringify(payload, null, 2), "application/json");
+    }
+
+    function exportMarkdown() {
+      const r = lastOutput.recommended;
+      const statusText = { pass: "通过", warn: "预警", fail: "不合规" };
+      const lines = [
+        "# 桌面书架智能规划与规则校验报告",
+        "",
+        `- 导出时间：${new Date().toLocaleString("zh-CN", { hour12: false })}`,
+        `- 预设场景：${PRESET_NAMES[state.preset] || state.preset}`,
+        `- 桌面尺寸：${state.deskWidth} × ${state.deskDepth} 厘米，允许最大高度：${state.maxHeight} 厘米`,
+        `- 层数：${state.tiers} 层，板材厚度：${state.panelThickness} 厘米，预算：${state.budget} 元`,
+        "",
+        "## 推荐结果",
+        `- 书架尺寸：${r.shelfWidth} × ${r.shelfDepth} × ${r.shelfHeight} 厘米（单层净高 ${r.tierClearHeight} 厘米）`,
+        `- 预估板材面积：${r.estimatedAreaM2} 平方米`,
+        `- 预估造价：${r.estimatedCost} 元`,
+        "",
+        "## 规则校验结果",
+        ...lastOutput.checks.map(c => `- **[${statusText[c.status]}] ${c.id} ${c.name}**：${c.message}（建议：${c.suggestion}）`),
+        "",
+        "## 最近留痕日志",
+        ...loadLogs().slice(0, 10).map(l => `- ${l.timestamp} | ${l.action} | 通过${l.passCount}/预警${l.warnCount}/不合规${l.failCount} | ${l.summary}`)
+      ];
+      downloadFile("桌面书架设计校验报告.md", lines.join("\n"), "text/markdown;charset=utf-8");
+    }
+
+    ["deskWidth", "deskDepth", "maxHeight", "tiers", "monitorWidth", "budget"].forEach(id => {
+      const el = document.getElementById(id);
+      el.addEventListener("input", () => {
+        state[id] = Number(el.value);
+        updateAll(null);
+      });
+      el.addEventListener("change", () => {
+        const unit = id === "tiers" ? "层" : (id === "budget" ? "元" : "厘米");
+        addLog(`修改${PARAM_NAMES[id]}（${state[id]} ${unit}）`, lastOutput);
+      });
+    });
+
+    document.getElementById("panelThickness").addEventListener("change", (e) => {
+      state.panelThickness = Number(e.target.value);
+      updateAll(`修改板材厚度（${state.panelThickness} 厘米）`);
+    });
+
+    document.getElementById("hasMonitorSlot").addEventListener("change", (e) => {
+      state.hasMonitorSlot = e.target.checked;
+      updateAll(`切换显示器预留位（${state.hasMonitorSlot ? "开启" : "关闭"}）`);
+    });
+
+    renderLogs();
+    updateAll("初始化加载默认方案");
+  </script>
+</body>
+</html>
